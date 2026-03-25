@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מזג אוויר בישראל</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            padding: 30px 0 20px;
+        }
+
+        header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-bottom: 6px;
+        }
+
+        header p {
+            color: #94a3b8;
+            font-size: 0.95rem;
+        }
+
+        .update-time {
+            text-align: center;
+            color: #64748b;
+            font-size: 0.85rem;
+            margin-bottom: 24px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        .card {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(148, 163, 184, 0.25);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+
+        .city-name {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #f1f5f9;
+        }
+
+        .weather-icon {
+            font-size: 2.5rem;
+            line-height: 1;
+        }
+
+        .temp-main {
+            font-size: 2.8rem;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-bottom: 4px;
+        }
+
+        .weather-desc {
+            color: #94a3b8;
+            font-size: 0.9rem;
+            margin-bottom: 16px;
+        }
+
+        .details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .detail-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            color: #cbd5e1;
+        }
+
+        .detail-icon {
+            font-size: 1rem;
+            width: 20px;
+            text-align: center;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 60px;
+            color: #94a3b8;
+            font-size: 1.1rem;
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(148, 163, 184, 0.2);
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error {
+            text-align: center;
+            padding: 40px;
+            color: #f87171;
+        }
+
+        .temp-range {
+            font-size: 0.85rem;
+            color: #64748b;
+        }
+
+        footer {
+            text-align: center;
+            padding: 30px 0 10px;
+            color: #475569;
+            font-size: 0.8rem;
+        }
+
+        footer a { color: #64748b; text-decoration: none; }
+        footer a:hover { color: #94a3b8; }
+
+        @media (max-width: 640px) {
+            header h1 { font-size: 1.5rem; }
+            .temp-main { font-size: 2.2rem; }
+            .grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌤️ מזג אוויר בישראל</h1>
+            <p>נתונים בזמן אמת מ-Open-Meteo</p>
+        </header>
+        <div class="update-time" id="updateTime"></div>
+        <div class="grid" id="weatherGrid">
+            <div class="loading">
+                <div class="loading-spinner"></div>
+                <div>טוען נתוני מזג אוויר...</div>
+            </div>
+        </div>
+        <footer>
+            מקור נתונים: <a href="https://open-meteo.com/" target="_blank">Open-Meteo API</a> (ללא צורך ב-API key)
+        </footer>
+    </div>
+
+    <script>
+        const CITIES = [
+            { name: 'תל אביב', nameEn: 'Tel Aviv', lat: 32.0853, lon: 34.7818 },
+            { name: 'ירושלים', nameEn: 'Jerusalem', lat: 31.7683, lon: 35.2137 },
+            { name: 'חיפה', nameEn: 'Haifa', lat: 32.7940, lon: 34.9896 },
+            { name: 'באר שבע', nameEn: 'Be\'er Sheva', lat: 31.2530, lon: 34.7915 },
+            { name: 'אילת', nameEn: 'Eilat', lat: 29.5577, lon: 34.9519 },
+            { name: 'נתניה', nameEn: 'Netanya', lat: 32.3215, lon: 34.8532 },
+            { name: 'הרצליה', nameEn: 'Herzliya', lat: 32.1629, lon: 34.8451 },
+            { name: 'טבריה', nameEn: 'Tiberias', lat: 32.7922, lon: 35.5312 },
+        ];
+
+        const WMO_CODES = {
+            0: { desc: 'שמיים בהירים', icon: '☀️' },
+            1: { desc: 'בעיקר בהיר', icon: '🌤️' },
+            2: { desc: 'מעונן חלקית', icon: '⛅' },
+            3: { desc: 'מעונן', icon: '☁️' },
+            45: { desc: 'ערפל', icon: '🌫️' },
+            48: { desc: 'ערפל קפוא', icon: '🌫️' },
+            51: { desc: 'טפטוף קל', icon: '🌦️' },
+            53: { desc: 'טפטוף', icon: '🌦️' },
+            55: { desc: 'טפטוף כבד', icon: '🌧️' },
+            61: { desc: 'גשם קל', icon: '🌦️' },
+            63: { desc: 'גשם', icon: '🌧️' },
+            65: { desc: 'גשם כבד', icon: '🌧️' },
+            71: { desc: 'שלג קל', icon: '❄️' },
+            73: { desc: 'שלג', icon: '❄️' },
+            75: { desc: 'שלג כבד', icon: '❄️' },
+            80: { desc: 'ממטרים קלים', icon: '🌦️' },
+            81: { desc: 'ממטרים', icon: '🌧️' },
+            82: { desc: 'ממטרים כבדים', icon: '⛈️' },
+            95: { desc: 'סופת רעמים', icon: '⛈️' },
+            96: { desc: 'סופת ברד קלה', icon: '⛈️' },
+            99: { desc: 'סופת ברד כבדה', icon: '⛈️' },
+        };
+
+        function getWeatherInfo(code) {
+            return WMO_CODES[code] || { desc: 'לא ידוע', icon: '❓' };
+        }
+
+        function windDirection(deg) {
+            const dirs = ['צפון', 'צפון-מזרח', 'מזרח', 'דרום-מזרח', 'דרום', 'דרום-מערב', 'מערב', 'צפון-מערב'];
+            return dirs[Math.round(deg / 45) % 8];
+        }
+
+        async function fetchWeather() {
+            const lats = CITIES.map(c => c.lat).join(',');
+            const lons = CITIES.map(c => c.lon).join(',');
+            
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min&timezone=Asia/Jerusalem&forecast_days=1`;
+            
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('Failed to fetch weather data');
+            return response.json();
+        }
+
+        function renderCard(city, data) {
+            const current = data.current;
+            const daily = data.daily;
+            const weather = getWeatherInfo(current.weather_code);
+            
+            return `
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="city-name">${city.name}</div>
+                            <div class="temp-range">${city.nameEn}</div>
+                        </div>
+                        <div class="weather-icon">${weather.icon}</div>
+                    </div>
+                    <div class="temp-main">${Math.round(current.temperature_2m)}°C</div>
+                    <div class="weather-desc">${weather.desc} · מרגיש כמו ${Math.round(current.apparent_temperature)}°</div>
+                    <div class="details">
+                        <div class="detail-item">
+                            <span class="detail-icon">🌡️</span>
+                            <span>${Math.round(daily.temperature_2m_min[0])}° / ${Math.round(daily.temperature_2m_max[0])}°</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-icon">💧</span>
+                            <span>לחות ${current.relative_humidity_2m}%</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-icon">💨</span>
+                            <span>${Math.round(current.wind_speed_10m)} קמ"ש</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-icon">🧭</span>
+                            <span>${windDirection(current.wind_direction_10m)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function init() {
+            const grid = document.getElementById('weatherGrid');
+            const timeEl = document.getElementById('updateTime');
+
+            try {
+                const data = await fetchWeather();
+                // Open-Meteo returns array when multiple locations
+                const results = Array.isArray(data) ? data : [data];
+                
+                grid.innerHTML = results.map((d, i) => renderCard(CITIES[i], d)).join('');
+                
+                const now = new Date().toLocaleString('he-IL', { 
+                    timeZone: 'Asia/Jerusalem',
+                    dateStyle: 'full', 
+                    timeStyle: 'short' 
+                });
+                timeEl.textContent = `עודכן: ${now}`;
+            } catch (err) {
+                grid.innerHTML = `<div class="error">❌ שגיאה בטעינת הנתונים. נסה לרענן את הדף.<br><small>${err.message}</small></div>`;
+            }
+        }
+
+        init();
+        // Refresh every 10 minutes
+        setInterval(init, 10 * 60 * 1000);
+    </script>
+</body>
+</html>
